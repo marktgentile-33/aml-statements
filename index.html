@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AML Financial Statements Formatter</title>
+<style>
+:root{--navy:#1a2940;--ink:#1f2933;--mute:#52606d;--line:#d9e0e8;--card:#f8fafc;--green:#276749;--red:#c53030;--amber:#b8941f}
+*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",Arial,Helvetica,sans-serif;color:var(--ink);background:#eef2f6}
+header{background:var(--navy);color:#fff;padding:22px 28px}header h1{margin:0;font-size:22px;font-weight:600}header p{margin:6px 0 0;color:#c9d3df;font-size:14px}
+main{max-width:860px;margin:26px auto;padding:0 18px}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:22px 24px;margin-bottom:18px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0;padding:0;list-style:none}
+.steps li{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-size:14px;line-height:1.4}
+.steps b{display:block;color:var(--navy);margin-bottom:4px}
+label{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+input[type=text]{width:100%;max-width:360px;padding:10px 12px;border:1px solid #b9c4d0;border-radius:6px;font-size:15px;font-family:inherit}
+.hint{color:var(--mute);font-size:13px;margin:6px 0 0}
+#drop{margin-top:18px;border:2px dashed #9fb0c3;border-radius:10px;background:var(--card);padding:38px 20px;text-align:center;cursor:pointer;transition:.15s}
+#drop.over{border-color:var(--navy);background:#e6edf5}#drop strong{display:block;font-size:18px;color:var(--navy)}#drop span{color:var(--mute);font-size:14px}
+button{background:var(--navy);color:#fff;border:0;border-radius:6px;padding:11px 20px;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}
+button.ghost{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+#result{display:none}#result h2{margin:0 0 12px;font-size:18px}
+table{border-collapse:collapse;width:100%;font-size:15px}td{padding:9px 10px;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.badge{display:inline-block;padding:4px 12px;border-radius:12px;color:#fff;font-weight:600;font-size:13px}.ok{background:var(--green)}.bad{background:var(--red)}.warn{background:var(--amber)}
+#err{display:none;border-left:5px solid var(--red);background:#fdecec;color:#7a1f1f;padding:14px 16px;border-radius:6px;margin-bottom:18px}
+.row{display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap}
+footer{color:var(--mute);font-size:12.5px;text-align:center;margin:8px 0 30px}
+@media(max-width:640px){.steps{grid-template-columns:1fr}}
+[hidden]{display:none!important}
+</style></head><body>
+<header><h1>AML Financial Statements Formatter</h1><p>Builds the finished Excel balance sheet, income statement and trial balance from Plex.</p></header>
+<main>
+<div class="card" id="fromplex" style="display:none"><h2 style="margin:0 0 6px;font-size:18px">Your Excel file is ready</h2><p style="margin:0" id="fromplex-msg">It came straight from the Plex screen and is in your Downloads folder. You can close this tab.</p></div>
+<div class="card" id="manual1">
+<ol class="steps">
+<li><b>1. Export from Plex</b>Open AML Financial Statements Export, press Search, then Export As, Export to Excel.</li>
+<li><b>2. Give the file to this page</b>Click the box below and pick the export, or drag it in.</li>
+<li><b>3. Open the result</b>One workbook with all three statements downloads on its own.</li>
+</ol>
+</div>
+<div class="card" id="pastecard" hidden><h2 style="margin:0 0 6px;font-size:16px">From the Plex screen</h2><p style="margin:0 0 8px">In Plex, right-click the <b>Download formatted Excel</b> button, choose <b>Copy link address</b>, then click in this box and paste.</p><input id="pastebox" type="text" placeholder="Paste the link from Plex here" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd2d9;border-radius:6px;font:inherit"></div>
+<div id="opennote" style="display:none;background:#fdf6e3;border:1px solid #b8941f;color:#5c4a12;padding:12px 16px;border-radius:8px;margin:0 0 14px;font-weight:600"></div>
+<div id="err"></div>
+<div class="card" id="manual2">
+<label for="period">Period for the heading</label>
+<input type="text" id="period" placeholder="02-2027 (November 2026)" autocomplete="off">
+<p class="hint">Nothing to type. The period comes from the Plex export.</p>
+<div id="drop" tabindex="0" role="button" aria-label="Choose the Plex export file"><strong>Drop the Plex export here</strong><span>or click to choose the file (.xlsx or .csv)</span></div>
+<input type="file" id="file" accept=".xlsx,.csv" hidden>
+</div>
+<div class="card" id="result">
+<h2>Finished <span id="badge" class="badge"></span></h2>
+<table><tbody>
+<tr><td>File created</td><td id="r-name"></td></tr>
+<tr><td>Lines on the statement</td><td id="r-lines"></td></tr>
+<tr><td>Total Assets</td><td id="r-ta"></td></tr>
+<tr><td>Total Liabilities and Equity</td><td id="r-tl"></td></tr>
+<tr><td>Difference</td><td id="r-diff"></td></tr>
+<tr class="pk" style="display:none"><td>Income statement, net income for the month</td><td id="r-nim"></td></tr>
+<tr class="pk" style="display:none"><td>Income statement, net income year to date</td><td id="r-niy"></td></tr>
+<tr class="pk" style="display:none"><td>Trial balance, accounts</td><td id="r-tbn"></td></tr>
+<tr class="pk" style="display:none"><td>Trial balance, debits</td><td id="r-tbd"></td></tr>
+<tr class="pk" style="display:none"><td>Trial balance, credits</td><td id="r-tbc"></td></tr>
+</tbody></table>
+<div class="row"><button id="again">Download again</button><button class="ghost" id="reset">Format another file</button></div>
+</div>
+<footer>The file never leaves this computer. Everything happens inside this page.</footer>
+</main>
+<script>
+// ---- AML balance sheet formatter core (no outside libraries) ----
+const ENC = new TextEncoder(), DEC = new TextDecoder();
+const xmlEsc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const xmlUn = s => s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(m,d)=>String.fromCharCode(+d)).replace(/&#x([0-9a-fA-F]+);/g,(m,h)=>String.fromCharCode(parseInt(h,16))).replace(/&amp;/g,'&');
+const CRCT = (()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u8){let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=CRCT[(c^u8[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+async function inflateRaw(u8){const ds=new DecompressionStream('deflate-raw');const w=ds.writable.getWriter();w.write(u8);w.close();return new Uint8Array(await new Response(ds.readable).arrayBuffer())}
+async function unzip(u8){
+  const dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);let e=-1;
+  for(let i=u8.length-22;i>=Math.max(0,u8.length-66000);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break}}
+  if(e<0)throw new Error('This is not an Excel file Plex exported (.xlsx).');
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out={};
+  for(let k=0;k<n;k++){
+    if(dv.getUint32(p,true)!==0x02014b50)break;
+    const method=dv.getUint16(p+10,true),csize=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),el=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+    const name=DEC.decode(u8.subarray(p+46,p+46+nl));
+    const lnl=dv.getUint16(lo+26,true),lel=dv.getUint16(lo+28,true);const start=lo+30+lnl+lel;const data=u8.subarray(start,start+csize);
+    out[name]=method===0?data:await inflateRaw(data);
+    p+=46+nl+el+cl;
+  }
+  return out;
+}
+function zipStore(files){ // files: [[name, Uint8Array]]
+  const parts=[],cen=[];let off=0;
+  for(const [name,data] of files){
+    const nb=ENC.encode(name),crc=crc32(data);
+    const lh=new DataView(new ArrayBuffer(30));lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(8,0,true);lh.setUint16(10,0,true);lh.setUint16(12,0x21,true);
+    lh.setUint32(14,crc,true);lh.setUint32(18,data.length,true);lh.setUint32(22,data.length,true);lh.setUint16(26,nb.length,true);
+    parts.push(new Uint8Array(lh.buffer),nb,data);
+    const ch=new DataView(new ArrayBuffer(46));ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(14,0x21,true);
+    ch.setUint32(16,crc,true);ch.setUint32(20,data.length,true);ch.setUint32(24,data.length,true);ch.setUint16(28,nb.length,true);ch.setUint32(42,off,true);
+    cen.push(new Uint8Array(ch.buffer),nb);off+=30+nb.length+data.length;
+  }
+  const csz=cen.reduce((a,b)=>a+b.length,0);const eo=new DataView(new ArrayBuffer(22));
+  eo.setUint32(0,0x06054b50,true);eo.setUint16(8,files.length,true);eo.setUint16(10,files.length,true);eo.setUint32(12,csz,true);eo.setUint32(16,off,true);
+  const all=[...parts,...cen,new Uint8Array(eo.buffer)];const tot=all.reduce((a,b)=>a+b.length,0);const r=new Uint8Array(tot);let q=0;for(const a of all){r.set(a,q);q+=a.length}return r;
+}
+function colIdx(ref){let n=0;for(const ch of ref.replace(/\d+/g,''))n=n*26+(ch.charCodeAt(0)-64);return n-1}
+async function readXlsxRows(u8){
+  const z=await unzip(u8);
+  const sheetName=Object.keys(z).filter(k=>/^xl\/worksheets\/[^\/]+\.xml$/.test(k)).sort()[0];
+  if(!sheetName)throw new Error('No worksheet found in this file.');
+  const ss=[];if(z['xl/sharedStrings.xml']){const s=DEC.decode(z['xl/sharedStrings.xml']);for(const m of s.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)){ss.push([...m[1].matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map(x=>xmlUn(x[1])).join(''))}}
+  const x=DEC.decode(z[sheetName]);const rows=[];
+  for(const rm of x.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)){
+    const row=[];
+    for(const cm of rm[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)){
+      const at=cm[1],inner=cm[2]||'';const r=(at.match(/\br="([A-Z]+\d+)"/)||[])[1];const t=(at.match(/\bt="(\w+)"/)||[])[1];
+      const i=r?colIdx(r):row.length;let v='';const vm=inner.match(/<v\b[^>]*>([\s\S]*?)<\/v>/);
+      if(t==='s')v=vm?ss[+vm[1]]??'':'';
+      else if(t==='inlineStr')v=[...inner.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map(q=>xmlUn(q[1])).join('');
+      else if(t==='str'||t==='b'||t==='e')v=vm?xmlUn(vm[1]):'';
+      else v=vm?Number(vm[1]):'';
+      row[i]=v;
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+function readCsvRowsRaw(text){return readCsvRows(text,true)}
+function readCsvRows(text,raw){
+  const rows=[];let row=[],cur='',q=false;text=text.replace(/^﻿/,'');
+  for(let i=0;i<text.length;i++){const ch=text[i];
+    if(q){if(ch==='"'){if(text[i+1]==='"'){cur+='"';i++}else q=false}else cur+=ch}
+    else if(ch==='"')q=true;else if(ch===','){row.push(cur);cur=''}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cur);rows.push(row);row=[];cur=''}else cur+=ch}
+  if(cur!==''||row.length){row.push(cur);rows.push(row)}
+  if(raw)return rows;
+  return rows.map(r=>r.map((v,i)=>{if(i>=2){const s=String(v).trim();if(s==='')return '';const neg=/^\(.*\)$/.test(s);const n=Number(s.replace(/[(),$\s]/g,''));return isNaN(n)?v:(neg?-n:n)}return v}));
+}
+function interpret(rows){
+  let h=rows.findIndex(r=>r&&String(r[0]??'').trim().toLowerCase()==='account'&&String(r[1]??'').trim().toLowerCase()==='description');
+  if(h<0)throw new Error('This does not look like the AML Balance Sheet export. I expected the columns Account, Description and Actual.');
+  const amtHead=String(rows[h][2]??'Actual').trim()||'Actual';const lines=[];
+  for(const r of rows.slice(h+1)){
+    if(!r)continue;const acct=String(r[0]??'').trim();const raw=String(r[1]??'');const desc=raw.trim();
+    let amt=r[2];if(amt===undefined||amt===null||amt==='')amt=null;else if(typeof amt!=='number'){const n=Number(String(amt).replace(/[,$\s]/g,''));amt=isNaN(n)?null:n}
+    if(!acct&&!desc&&amt===null)continue;
+    const lead=(raw.match(/^[\s ]*/)||[''])[0].length;
+    const kind=acct?'A':(/^(total|net)\b/i.test(desc)?'T':'H');
+    lines.push({acct,desc,amt,lead,kind});
+  }
+  if(!lines.length)throw new Error('The export has headings but no lines.');
+  lines.forEach((l,i)=>{if(l.kind==='T'&&lines[i+1]&&!lines[i+1].acct&&lines[i+1].desc===l.desc)l.kind='H';if(l.kind==='H'&&l.amt===0)l.amt=null}); // a heading carries no balance of its own
+  const leads=lines.map(l=>l.lead).filter(n=>n>0);const unit=leads.length?Math.min(...leads):1;
+  for(const l of lines)l.ind=Math.min(8,Math.round(l.lead/unit));
+  const ta=lines.findIndex(l=>l.kind==='T'&&/^total assets$/i.test(l.desc));
+  let tl=-1;for(let i=lines.length-1;i>=0;i--){if(lines[i].kind==='T'&&/^total liabilities\b.*equity/i.test(lines[i].desc)){tl=i;break}}
+  const r2=v=>Math.round(v*100)/100;
+  const info={count:lines.length,accounts:lines.filter(l=>l.kind==='A').length,totalAssets:ta>=0?lines[ta].amt:null,totalLiabEq:tl>=0?lines[tl].amt:null};
+  info.inBalance=(ta>=0&&tl>=0)?r2(lines[ta].amt)===r2(lines[tl].amt):null;
+  return {lines,amtHead,ta,tl,info};
+}
+function buildWorkbook(sheets,opts){
+  // sheets: [{name,heading,heads:[..amount column headings],widths:[acct,desc,amt],lines:[{acct,desc,ind,kind,vals:[number|null|{f:'formula with {r}'}]}],grand:[line indexes],extra:(rowOf,cell)=>[[label,[{f}|null...],isText]]}]
+  const period=(opts&&opts.period||'').trim();const stamp=(opts&&opts.stamp)||'';
+  const NAVY='FF1A2940';
+  const fonts=['<font><sz val="10"/><name val="Arial"/></font>','<font><b/><sz val="10"/><name val="Arial"/></font>','<font><b/><sz val="16"/><color rgb="'+NAVY+'"/><name val="Arial"/></font>','<font><b/><sz val="12"/><name val="Arial"/></font>','<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>','<font><i/><sz val="9"/><color rgb="FF52606D"/><name val="Arial"/></font>','<font><b/><sz val="11"/><name val="Arial"/></font>','<font><b/><sz val="10"/><color rgb="FF8A6D12"/><name val="Arial"/></font>'];
+  const fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>','<fill><patternFill patternType="solid"><fgColor rgb="'+NAVY+'"/><bgColor indexed="64"/></patternFill></fill>'];
+  const borders=['<border><left/><right/><top/><bottom/><diagonal/></border>','<border><left/><right/><top style="thin"><color rgb="FF1F2933"/></top><bottom/><diagonal/></border>','<border><left/><right/><top style="thin"><color rgb="FF1F2933"/></top><bottom style="double"><color rgb="FF1F2933"/></bottom><diagonal/></border>'];
+  const xfs=[],xfKey={};
+  const xf=(font,fill,border,num,h,ind)=>{const k=[font,fill,border,num,h,ind].join('|');if(k in xfKey)return xfKey[k];
+    let a='';if(h||ind)a='<alignment'+(h?' horizontal="'+(h==='hdr'?'left':h==='hdrR'?'right':h)+'"':'')+(ind?' indent="'+ind+'"':'')+' vertical="'+(/^hdr/.test(h)?'center':'top')+'"'+(/^hdr/.test(h)?' wrapText="1"':'')+'/>';
+    xfs.push('<xf numFmtId="'+(num?164:0)+'" fontId="'+font+'" fillId="'+fill+'" borderId="'+border+'" xfId="0"'+(font?' applyFont="1"':'')+(fill?' applyFill="1"':'')+(border?' applyBorder="1"':'')+(num?' applyNumberFormat="1"':'')+(a?' applyAlignment="1">'+a+'</xf>':'/>'));
+    return xfKey[k]=xfs.length-1};
+  xf(0,0,0,0,'',0);
+  const COL=i=>String.fromCharCode(65+i);
+  const sheetXml=[],names=[],heads=[];
+  sheets.forEach((sh,si)=>{
+    const R=[];let rn=0;const nA=sh.heads.length;const lastCol=COL(1+nA);
+    const S=(col,row,txt,s)=>'<c r="'+col+row+'" t="inlineStr" s="'+s+'"><is><t xml:space="preserve">'+xmlEsc(txt)+'</t></is></c>';
+    const N=(col,row,v,s)=>'<c r="'+col+row+'" s="'+s+'"><v>'+v+'</v></c>';const F=(col,row,f,s,str)=>'<c r="'+col+row+'" s="'+s+'"'+(str?' t="str"':'')+'><f>'+xmlEsc(f)+'</f></c>';
+    const row=(cells,attrs)=>{rn++;R.push('<row r="'+rn+'"'+(attrs||'')+'>'+cells(rn)+'</row>')};
+    row(r=>S('A',r,'Amanda Manufacturing',xf(2,0,0,0,'',0)),' ht="24" customHeight="1"');
+    row(r=>S('A',r,sh.heading,xf(3,0,0,0,'',0)),' ht="18" customHeight="1"');
+    row(r=>S('A',r,period?('Period '+period):'Period not entered',xf(6,0,0,0,'',0)));
+    if(opts&&opts.openNote)row(r=>S('A',r,opts.openNote,xf(7,0,0,0,'',0)));
+    row(r=>S('A',r,'MSD Stamping, 34450 Industrial Rd, Livonia, MI 48150'+(stamp?'   |   Exported from Plex '+stamp:''),xf(5,0,0,0,'',0)));
+    row(r=>'');
+    const head=rn+1;
+    row(r=>S('A',r,'Account',xf(4,2,0,0,'hdr',0))+S('B',r,'Description',xf(4,2,0,0,'hdr',0))+sh.heads.map((h,i)=>S(COL(2+i),r,h,xf(4,2,0,0,'hdrR',0))).join(''),' ht="'+(sh.headHt||20)+'" customHeight="1"');
+    const first=rn+1;const rowOf=i=>first+i;const grand=new Set(sh.grand||[]);
+    sh.lines.forEach((l,i)=>{
+      const bold=l.kind!=='A';const g=grand.has(i);
+      const sa=xf(0,0,0,0,'left',0),sd=xf(bold?1:0,0,0,0,'left',l.ind||0),sn=xf(bold?1:0,0,l.kind==='T'?(g?2:1):0,1,'right',0);
+      row(r=>(l.acct?S('A',r,l.acct,sa):'')+S('B',r,l.desc,sd)+l.vals.map((v,j)=>v===null||v===undefined?(l.kind==='T'?'<c r="'+COL(2+j)+r+'" s="'+sn+'"/>':''):(typeof v==='object'?F(COL(2+j),r,v.f.replace(/\{r\}/g,r),sn):N(COL(2+j),r,v,sn))).join(''),(sh.outline&&l.kind==='A')?' outlineLevel="1"':'');
+    });
+    const last=rn;
+    if(sh.extra){row(r=>'');for(const ex of sh.extra(rowOf,first,last)){row(r=>S('B',r,ex[0],xf(1,0,0,0,'left',0))+ex[1].map((v,j)=>v===null?'':F(COL(2+j),r,v.f.replace(/\{r\}/g,r),xf(1,0,ex[2]?0:(ex[3]||1),ex[2]?0:1,'right',0),!!ex[2])).join(''))}}
+    const w=sh.widths||[19,72,20];
+    sheetXml.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><outlinePr summaryBelow="0"/><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:'+lastCol+rn+'"/><sheetViews><sheetView showGridLines="0"'+(si===0?' tabSelected="1"':'')+' workbookViewId="0"><pane ySplit="'+head+'" topLeftCell="A'+(head+1)+'" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A'+(head+1)+'" sqref="A'+(head+1)+'"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="14"'+(sh.outline?' outlineLevelRow="1"':'')+'/><cols><col min="1" max="1" width="'+w[0]+'" customWidth="1"/><col min="2" max="2" width="'+w[1]+'" customWidth="1"/><col min="3" max="'+(2+nA)+'" width="'+w[2]+'" customWidth="1"/></cols><sheetData>'+R.join('')+'</sheetData><printOptions horizontalCentered="1"/><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="'+(nA>2?'landscape':'portrait')+'" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8'+xmlEsc(sh.heading)+(period?' '+xmlEsc(period):'')+'&amp;R&amp;8Page &amp;P of &amp;N</oddFooter></headerFooter></worksheet>');
+    names.push(sh.name);heads.push(head);
+  });
+  const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00_);\\(#,##0.00\\)"/></numFmts><fonts count="'+fonts.length+'">'+fonts.join('')+'</fonts><fills count="'+fills.length+'">'+fills.join('')+'</fills><borders count="'+borders.length+'">'+borders.join('')+'</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+xfs.length+'">'+xfs.join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const wbx='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+names.map((n,i)=>'<sheet name="'+xmlEsc(n)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets><definedNames>'+names.map((n,i)=>'<definedName name="_xlnm.Print_Titles" localSheetId="'+i+'">\''+n+'\'!$'+heads[i]+':$'+heads[i]+'</definedName>').join('')+'</definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>';
+  const files=[['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+names.map((n,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+   ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+   ['xl/workbook.xml',wbx],
+   ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+names.map((n,i)=>'<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(names.length+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>']]
+   .concat(sheetXml.map((x,i)=>['xl/worksheets/sheet'+(i+1)+'.xml',x])).concat([['xl/styles.xml',styles]]);
+  return zipStore(files.map(([n,s])=>[n,ENC.encode(s)]));
+}
+function bsSheet(model,period){
+  const {lines,amtHead,ta,tl}=model;
+  return {name:'Balance Sheet',heading:'AML Balance Sheet',heads:[amtHead+(period?' '+period.split(' ')[0]:'')],outline:true,grand:[ta,tl].filter(i=>i>=0),
+    lines:lines.map(l=>({acct:l.acct,desc:l.desc,ind:l.ind,kind:l.kind,vals:[l.amt]})),
+    extra:(ta>=0&&tl>=0)?(rowOf,first,last)=>[['Check: Total Assets less Total Liabilities and Equity (should be zero)',[{f:'C'+rowOf(ta)+'-C'+rowOf(tl)}]],['Result',[{f:'IF(ROUND(C'+(last+2)+',2)=0,"In balance","OUT OF BALANCE")'}],true]]:null};
+}
+function isSheet(is,period,ytdFrom){
+  const p=period?period.split(' ')[0]:'';let ni=-1;is.lines.forEach((l,i)=>{if(l.kind==='T'&&/^net income/i.test(l.desc))ni=i});
+  return {name:'Income Statement',heading:'AML Income Statement',heads:['Month'+(p?' '+p:''),'YTD'+(ytdFrom&&p?' '+ytdFrom+' to '+p:'')],widths:[19,72,24],outline:true,grand:ni>=0?[ni]:[],
+    lines:is.lines.map(l=>({acct:l.acct,desc:l.desc,ind:l.ind,kind:l.kind,vals:[l.m,l.y]}))};
+}
+function tbSheet(tb){
+  const lines=tb.lines.map(l=>({acct:l.acct,desc:l.desc,ind:0,kind:'A',vals:[l.beg,l.dr,l.cr,{f:'ROUND(C{r}+D{r}-E{r},2)'}]}));
+  return {name:'Trial Balance',heading:'AML Trial Balance',heads:['Beginning balance','Debit','Credit','Ending balance'],widths:[19,74,18],outline:false,
+    lines,extra:(rowOf,first,last)=>[['Totals',['C','D','E','F'].map(c=>({f:'ROUND(SUM('+c+first+':'+c+last+'),2)'})),false,2],['Check: debits less credits (should be zero)',[null,{f:'D'+(last+2)+'-E'+(last+2)}]],['Result',[null,{f:'IF(AND(ROUND(D'+(last+3)+',2)=0,ROUND(C'+(last+2)+',2)=0,ROUND(F'+(last+2)+',2)=0),"In balance","OUT OF BALANCE")'}],true]]};
+}
+function buildXlsx(model,opts){const period=(opts&&opts.period||'').trim();return buildWorkbook([bsSheet(model,period)],opts)}
+function buildPackage(pk,opts){return buildClean(pk,opts)}
+// ---- clean layout (five statement tabs plus checks) ----
+function cleanName(d){return String(d||'').replace(/\s*-\s*GENERAL\s*-\s*(GENERAL|LIVONIA)\s*$/i,'').trim()}
+function cleanLines(src,valsOf){
+  const L=src.map(l=>({acct:l.acct||'',d:cleanName(l.desc),lvl:l.ind||0,v:valsOf(l).map(x=>x===undefined?null:x)}));
+  const names=new Set(L.filter(x=>!x.acct).map(x=>x.d.toLowerCase()));
+  for(const x of L)if(!x.acct&&names.has('total '+x.d.toLowerCase()))x.v=x.v.map(()=>null);
+  return L;
+}
+const czero=x=>x.v.every(v=>v===0||v===null)&&x.v.some(v=>v!==null);
+function cleanPick(L,detail){
+  const out=[];
+  L.forEach((x,i)=>{
+    if(x.acct){if(detail&&!czero(x))out.push(x);return}
+    if(czero(x)){let live=false;for(let j=i+1;j<L.length&&L[j].acct;j++)if(!czero(L[j]))live=true;if(!(detail&&live))return}
+    out.push(x);
+  });
+  return out;
+}
+const CKEY=/^(total|gross profit|operating income|net income|net property)/i,CGRAND=/^(total assets|total liabilities\b.*equity|net income \(loss\))$/i;
+function buildClean(pk,opts){
+  const period=(opts&&opts.period||'').trim(),stamp=(opts&&opts.stamp)||'',openNote=(opts&&opts.openNote)||'';
+  const NAVY='FF1A2940',GREY='FF6B7280';
+  const fonts=['<font><sz val="10"/><name val="Arial"/></font>','<font><b/><sz val="10"/><name val="Arial"/></font>','<font><b/><sz val="14"/><color rgb="'+NAVY+'"/><name val="Arial"/></font>','<font><b/><sz val="12"/><color rgb="'+NAVY+'"/><name val="Arial"/></font>','<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>','<font><sz val="9"/><color rgb="'+GREY+'"/><name val="Arial"/></font>','<font><sz val="10"/><color rgb="'+GREY+'"/><name val="Arial"/></font>','<font><b/><sz val="10"/><color rgb="FF8A6D12"/><name val="Arial"/></font>'];
+  const fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>','<fill><patternFill patternType="solid"><fgColor rgb="'+NAVY+'"/><bgColor indexed="64"/></patternFill></fill>'];
+  const borders=['<border><left/><right/><top/><bottom/><diagonal/></border>','<border><left/><right/><top/><bottom style="hair"><color rgb="FFC9D1DB"/></bottom><diagonal/></border>','<border><left/><right/><top style="thin"><color rgb="'+NAVY+'"/></top><bottom/><diagonal/></border>','<border><left/><right/><top style="thin"><color rgb="'+NAVY+'"/></top><bottom style="double"><color rgb="'+NAVY+'"/></bottom><diagonal/></border>'];
+  const xfs=[],xfKey={};
+  const xf=(font,fill,border,num,h,ind)=>{const k=[font,fill,border,num,h,ind].join('|');if(k in xfKey)return xfKey[k];
+    const a=(h||ind)?'<alignment'+(h?' horizontal="'+h+'"':'')+(ind?' indent="'+ind+'"':'')+' vertical="center"/>':'';
+    xfs.push('<xf numFmtId="'+(num?163+num:0)+'" fontId="'+font+'" fillId="'+fill+'" borderId="'+border+'" xfId="0"'+(font?' applyFont="1"':'')+(fill?' applyFill="1"':'')+(border?' applyBorder="1"':'')+(num?' applyNumberFormat="1"':'')+(a?' applyAlignment="1">'+a+'</xf>':'/>'));
+    return xfKey[k]=xfs.length-1};
+  xf(0,0,0,0,'',0);
+  const COL=i=>String.fromCharCode(65+i);
+  const S=(c,r,t,s)=>'<c r="'+c+r+'" t="inlineStr" s="'+s+'"><is><t xml:space="preserve">'+xmlEsc(t)+'</t></is></c>';
+  const N=(c,r,v,s)=>'<c r="'+c+r+'" s="'+s+'"><v>'+v+'</v></c>';
+  const F=(c,r,f,s,str)=>'<c r="'+c+r+'" s="'+s+'"'+(str?' t="str"':'')+'><f>'+xmlEsc(f)+'</f></c>';
+  const E=(c,r,s)=>'<c r="'+c+r+'" s="'+s+'"/>';
+  const sheets=[];
+  function open(name,title,cols,widths,note){
+    const sh={name,R:[],rn:0,widths,ncol:cols.length,land:cols.length>4};
+    sh.row=(cells,attrs)=>{sh.rn++;sh.R.push('<row r="'+sh.rn+'"'+(attrs||'')+'>'+(cells?cells(sh.rn):'')+'</row>');return sh.rn};
+    sh.row(r=>S('A',r,'Amanda Manufacturing',xf(2,0,0,0,'',0)),' ht="22" customHeight="1"');
+    sh.row(r=>S('A',r,title,xf(3,0,0,0,'',0)),' ht="18" customHeight="1"');
+    sh.row(r=>S('A',r,(period?'Period '+period+'   |   ':'')+'MSD Stamping, Livonia'+(stamp?'   |   From Plex '+stamp:'')+(note?'   |   '+note:''),xf(5,0,0,0,'',0)));
+    if(openNote)sh.row(r=>S('A',r,openNote,xf(7,0,0,0,'',0)));
+    sh.row();
+    sh.head=sh.row(r=>cols.map((h,i)=>S(COL(i),r,h.t,xf(4,2,0,0,h.right?'right':'left',1))).join(''),' ht="22" customHeight="1"');
+    sheets.push(sh);return sh;
+  }
+  function statement(name,title,L,heads,detail){
+    const c0=detail?1:0;
+    const sh=open(name,title,(detail?[{t:'Account'}]:[]).concat([{t:'Description'}],heads.map(t=>({t,right:1}))),detail?[17,58,19]:[58,19],detail?'Accounts with no balance are left off':'');
+    const nf=detail?1:2;sh.pos={};let prev=null;
+    for(const x of L){
+      const head=!x.acct,key=head&&CKEY.test(x.d),grand=head&&CGRAND.test(x.d);
+      if(head&&x.lvl===0&&prev&&(prev.lvl>0||prev.acct||x.v.every(v=>v===null)||(!prev.acct&&CGRAND.test(prev.d))))sh.row();
+      const bold=head&&(x.lvl===0||key||detail)?1:0,bd=key?(grand?3:2):1;
+      const r=sh.row(r=>(detail?(x.acct?S('A',r,x.acct,xf(6,0,1,0,'left',0)):E('A',r,xf(0,0,key?0:1,0,'',0))):'')+S(COL(c0),r,x.d,xf(bold,0,key?0:1,0,'left',x.lvl+(detail&&!head?1:0)+1))+x.v.map((v,j)=>v===null?E(COL(c0+1+j),r,xf(bold,0,bd,nf,'right',0)):N(COL(c0+1+j),r,v,xf(bold,0,bd,nf,'right',0))).join(''));
+      if(head)sh.pos[x.d.toLowerCase()]=r;prev=x;
+    }
+    return sh;
+  }
+  const bsL=cleanLines(pk.bs.lines,l=>[l.z?0:l.amt]);
+  const bs=statement('Balance Sheet','AML Balance Sheet',cleanPick(bsL,false),['Balance'],false);
+  let is=null,tbTot=0;
+  const hasIS=pk.is&&pk.is.lines.length,hasTB=pk.tb&&pk.tb.lines.length;
+  let isL=null;if(hasIS){isL=cleanLines(pk.is.lines,l=>[l.m,l.y]);is=statement('Income Statement','AML Income Statement',cleanPick(isL,false),['This Month','Year To Date'],false)}
+  statement('Balance Sheet Detail','AML Balance Sheet, by account',cleanPick(bsL,true),['Balance'],true);
+  if(hasIS)statement('Income Statement Detail','AML Income Statement, by account',cleanPick(isL,true),['This Month','Year To Date'],true);
+  if(hasTB){
+    const sh=open('Trial Balance','AML Trial Balance',[{t:'Account'},{t:'Description'},{t:'Beginning',right:1},{t:'Debit',right:1},{t:'Credit',right:1},{t:'Ending',right:1}],[17,52,17],'Accounts with no balance or activity are left off');
+    const first=sh.rn+1;
+    for(const l of pk.tb.lines){if(!l.beg&&!l.dr&&!l.cr)continue;
+      sh.row(r=>S('A',r,l.acct,xf(6,0,1,0,'left',0))+S('B',r,cleanName(l.desc),xf(0,0,1,0,'left',1))+[l.beg,l.dr,l.cr].map((v,j)=>N(COL(2+j),r,v,xf(0,0,1,1,'right',0))).join('')+F('F',r,'ROUND(C'+r+'+D'+r+'-E'+r+',2)',xf(0,0,1,1,'right',0)))}
+    const last=sh.rn;
+    tbTot=sh.row(r=>E('A',r,xf(1,0,3,0,'',0))+S('B',r,'Totals',xf(1,0,3,0,'left',1))+['C','D','E','F'].map(c=>F(c,r,'ROUND(SUM('+c+first+':'+c+last+'),2)',xf(1,0,3,1,'right',0))).join(''));
+  }
+  { // checks
+    const sh=open('Checks','Tie out checks',[{t:'Check'},{t:'Difference',right:1},{t:'Result',right:1}],[70,18,16],'Every difference should be zero');
+    const q=n=>"'"+n+"'!";const add=(label,f)=>sh.row(r=>S('A',r,label,xf(0,0,1,0,'left',1))+F('B',r,f,xf(0,0,1,1,'right',0))+F('C',r,'IF(B'+r+'=0,"Ties","Does not tie")',xf(1,0,1,0,'right',0),true));
+    const P=bs.pos,ta=P['total assets'],tlk=Object.keys(P).filter(k=>/^total liabilities\b.*equity/.test(k)).pop(),ytd=P['ytd income/loss'];
+    if(ta&&tlk)add('Total Assets less Total Liabilities and Owners Equity','ROUND('+q('Balance Sheet')+'B'+ta+'-'+q('Balance Sheet')+'B'+P[tlk]+',2)');
+    if(is&&ytd&&is.pos['net income (loss)'])add('Year To Date net income less YTD Income/Loss on the Balance Sheet','ROUND('+q('Income Statement')+'C'+is.pos['net income (loss)']+'-'+q('Balance Sheet')+'B'+ytd+',2)');
+    if(tbTot)add('Trial Balance debits less credits','ROUND('+q('Trial Balance')+'D'+tbTot+'-'+q('Trial Balance')+'E'+tbTot+',2)');
+    sh.row();sh.row(r=>S('A',r,'These come straight from the Plex numbers. Nothing is adjusted.',xf(5,0,0,0,'',0)));
+  }
+  const sheetXml=sheets.map((sh,si)=>{const w=sh.widths,n=sh.ncol;let cols='';for(let i=0;i<n;i++)cols+='<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+(w[Math.min(i,w.length-1)])+'" customWidth="1"/>';
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:'+COL(n-1)+sh.rn+'"/><sheetViews><sheetView showGridLines="0"'+(si===0?' tabSelected="1"':'')+' workbookViewId="0"><pane ySplit="'+sh.head+'" topLeftCell="A'+(sh.head+1)+'" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A'+(sh.head+1)+'" sqref="A'+(sh.head+1)+'"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>'+cols+'</cols><sheetData>'+sh.R.join('')+'</sheetData><printOptions horizontalCentered="1"/><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="'+(sh.land?'landscape':'portrait')+'" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8'+xmlEsc(sh.name)+(period?' '+xmlEsc(period):'')+'&amp;R&amp;8Page &amp;P of &amp;N</oddFooter></headerFooter></worksheet>'});
+  const names=sheets.map(s=>s.name),heads=sheets.map(s=>s.head);
+  const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00_);\\(#,##0.00\\);&quot;-&quot;_)"/><numFmt numFmtId="165" formatCode="#,##0_);\\(#,##0\\);&quot;-&quot;_)"/></numFmts><fonts count="'+fonts.length+'">'+fonts.join('')+'</fonts><fills count="'+fills.length+'">'+fills.join('')+'</fills><borders count="'+borders.length+'">'+borders.join('')+'</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+xfs.length+'">'+xfs.join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const wbx='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+names.map((n,i)=>'<sheet name="'+xmlEsc(n)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets><definedNames>'+names.map((n,i)=>'<definedName name="_xlnm.Print_Titles" localSheetId="'+i+'">\''+n+'\'!$'+heads[i]+':$'+heads[i]+'</definedName>').join('')+'</definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>';
+  const files=[['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+names.map((n,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+   ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+   ['xl/workbook.xml',wbx],
+   ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+names.map((n,i)=>'<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(names.length+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>']]
+   .concat(sheetXml.map((x,i)=>['xl/worksheets/sheet'+(i+1)+'.xml',x])).concat([['xl/styles.xml',styles]]);
+  return zipStore(files.map(([n,s])=>[n,ENC.encode(s)]));
+}
+
+
+function exportToFrag(rows){ // new Plex export (AML Financial Statements Export): returns a v2 payload, or null if this is not that export
+  const norm=v=>String(v??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const h=rows.findIndex(r=>r&&r.some(v=>norm(v)==='statement')&&r.some(v=>norm(v)==='kind')&&r.some(v=>norm(v)==='amount1'));
+  if(h<0)return null;
+  const col={};rows[h].forEach((v,i)=>{col[norm(v)]=i});
+  for(const k of ['statement','lineno','account','description','indent','kind','amount1','amount2','amount3'])if(col[k]===undefined)throw new Error('The Plex export is missing the "'+k+'" column. Export again from AML Financial Statements Export without hiding any columns.');
+  const txt=(r,k)=>String(r[col[k]]??'').trim();
+  const amt=(r,k)=>{const v=r[col[k]];if(v===undefined||v===null||v==='')return '';if(typeof v==='number')return String(v);const s=String(v).trim();if(s==='')return '';const neg=/^\(.*\)$/.test(s);const n=Number(s.replace(/[(),$\s]/g,''));if(isNaN(n))throw new Error('The Plex export has an amount that is not a number: "'+s+'".');return String(neg?-n:n)};
+  const e=x=>encodeURIComponent(String(x)).replace(/[~'()!*]/g,ch=>'%'+ch.charCodeAt(0).toString(16).toUpperCase());
+  const ln=r=>Number(String(r[col.lineno]??'0').replace(/,/g,''))||0;
+  const body=rows.slice(h+1).filter(r=>r&&txt(r,'statement')!=='');
+  const info=body.find(r=>txt(r,'statement').toUpperCase()==='INFO');
+  if(!info)throw new Error('The Plex export has no period line in it. Run the screen again, press Search, then Export to Excel.');
+  const meta=txt(info,'description').split('|');
+  const sec=s=>body.filter(r=>txt(r,'statement').toUpperCase()===s).sort((a,b)=>ln(a)-ln(b));
+  const bs=sec('BS'),is=sec('IS'),tb=sec('TB');
+  if(!bs.length||!is.length||!tb.length)throw new Error('The Plex export is not complete (balance sheet '+bs.length+' lines, income statement '+is.length+', trial balance '+tb.length+'). In Plex press Search, wait for the list, then Export to Excel.');
+  const open=(meta[2]||'').toUpperCase()==='OPEN';
+  const out=[['v2',txt(info,'account'),meta[0]||'',meta[1]||'',open?'open':''].map(e).join('|'),'!BS'];
+  for(const r of bs)out.push([txt(r,'account'),txt(r,'indent')||'0',txt(r,'kind'),txt(r,'description'),amt(r,'amount1')].map(e).join('|'));
+  out.push('!IS');
+  for(const r of is)out.push([txt(r,'account'),txt(r,'indent')||'0',txt(r,'kind'),txt(r,'description'),amt(r,'amount1'),amt(r,'amount2')].map(e).join('|'));
+  out.push('!TB');
+  for(const r of tb)out.push([txt(r,'account'),txt(r,'description'),amt(r,'amount1'),amt(r,'amount2'),amt(r,'amount3')].map(e).join('|'));
+  return '#'+out.join('~');
+}
+async function readRows(u8,name){return /\.csv$/i.test(name||'')?readCsvRowsRaw(DEC.decode(u8)):await readXlsxRows(u8)}
+async function convert(u8,name,opts){
+  const isCsv=/\.csv$/i.test(name||'');const rows=isCsv?readCsvRows(DEC.decode(u8)):await readXlsxRows(u8);
+  const model=interpret(rows);return {bytes:buildXlsx(model,opts),info:model.info,model};
+}
+
+function fromPayload(frag){
+  const dec=x=>{try{return decodeURIComponent(x)}catch(e){return x}};
+  const parts=String(frag||'').replace(/^#/,'').split('~');const hdr=parts[0].split('|').map(dec);
+  if(hdr[0]!=='v1'&&hdr[0]!=='v2')throw new Error('This link was not made by the Plex financial statements screen, or it is from a newer version than this page understands.');
+  const num=(s,what,n)=>{if(s==='')return null;const v=Number(s);if(isNaN(v))throw new Error('The link from Plex has an amount that is not a number on '+what+' line '+n+'.');return v};
+  const short=(what,n)=>new Error('The link from Plex arrived incomplete ('+what+' line '+n+'). Go back to Plex, press Search again and click the button again.');
+  const bs=[],is=[],tb=[];let sec=hdr[0]==='v1'?'BS':'';
+  for(const p of parts.slice(1)){
+    if(!p)continue;if(p.charAt(0)==='!'){sec=p.slice(1);continue}
+    const f=p.split('|').map(dec);
+    if(sec==='BS'){if(f.length!==5)throw short('balance sheet',bs.length+1);const kind=f[2]==='A'||f[2]==='T'?f[2]:'H';let amt=num(f[4],'balance sheet',bs.length+1);let z=0;if(kind==='H'&&amt===0){amt=null;z=1}
+      bs.push({acct:f[0].trim(),desc:f[3].trim(),amt,z,lead:0,kind,ind:Math.min(8,Math.max(0,parseInt(f[1],10)||0))})}
+    else if(sec==='IS'){if(f.length!==6)throw short('income statement',is.length+1);const kind=f[2]==='A'||f[2]==='T'?f[2]:'H';
+      is.push({acct:f[0].trim(),desc:f[3].trim(),kind,ind:Math.min(8,Math.max(0,parseInt(f[1],10)||0)),m:num(f[4],'income statement',is.length+1),y:num(f[5],'income statement',is.length+1)})}
+    else if(sec==='TB'){if(f.length!==5)throw short('trial balance',tb.length+1);
+      tb.push({acct:f[0].trim(),desc:f[1].trim(),beg:num(f[2],'trial balance',tb.length+1)||0,dr:num(f[3],'trial balance',tb.length+1)||0,cr:num(f[4],'trial balance',tb.length+1)||0})}
+    else throw new Error('The link from Plex has a section this page does not know ('+sec+').');
+  }
+  if(!bs.length)throw new Error('The link from Plex has no balance sheet lines in it.');
+  const lines=bs;const ta=lines.findIndex(l=>l.kind==='T'&&/^total assets$/i.test(l.desc));
+  let tl=-1;for(let i=lines.length-1;i>=0;i--){if(lines[i].kind==='T'&&/^total liabilities\b.*equity/i.test(lines[i].desc)){tl=i;break}}
+  const r2=v=>Math.round(v*100)/100;
+  const info={count:lines.length,accounts:lines.filter(l=>l.kind==='A').length,totalAssets:ta>=0?lines[ta].amt:null,totalLiabEq:tl>=0?lines[tl].amt:null};
+  info.inBalance=(ta>=0&&tl>=0)?r2(lines[ta].amt)===r2(lines[tl].amt):null;
+  const period=((hdr[1]||'')+(hdr[2]?' ('+hdr[2]+')':'')).trim();
+  const out={model:{lines,amtHead:'Actual',ta,tl,info},period,version:hdr[0]};
+  if(hdr[0]==='v2'){
+    const ni=is.filter(l=>l.kind==='T'&&/^net income/i.test(l.desc)).pop();
+    const c=v=>Math.round(v*100);const sum=k=>tb.reduce((s,l)=>s+c(l[k]),0)/100;
+    out.pk={bs:out.model,is:{lines:is},tb:{lines:tb},ytdFrom:hdr[3]||''};
+    if(hdr[4]){const mon=(hdr[2]||'This month');out.openNote='NOT CLOSED IN PLEX: '+mon+' is still open. These numbers include the activity posted so far and can change until the month is closed.';out.openThrough=hdr[4]}
+    out.extra={isLines:is.length,netMonth:ni?ni.m:null,netYtd:ni?ni.y:null,tbAccounts:tb.length,tbDebits:sum('dr'),tbCredits:sum('cr'),tbBeg:sum('beg')};
+  }
+  return out;
+}
+function toPayload(model,pd,pname){ // test helper, mirrors the Plex stored procedure
+  const e=x=>encodeURIComponent(String(x)).replace(/[~'()!*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
+  return ['v1',e(pd),e(pname)].join('|')+model.lines.map(l=>'~'+[e(l.acct),l.ind,l.kind,e(l.desc),l.amt===null?'':l.amt.toFixed(2)].join('|')).join('');
+}
+// ---- page ----
+const $=id=>document.getElementById(id);let lastBlob=null,lastName='';
+const money=v=>v===null||v===undefined?'not found':(v<0?'(':'')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+(v<0?')':'');
+function save(){if(!lastBlob)return;const a=document.createElement('a');a.href=URL.createObjectURL(lastBlob);a.download=lastName;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+function fail(msg){$('err').textContent=msg;$('err').style.display='block';$('result').style.display='none'}
+const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];let periodTyped=false;
+function defPeriod(stamp){let y,m;const k=(stamp||'').match(/^(\d{4})-(\d{2})/);if(k){y=+k[1];m=+k[2]}else{const d=new Date();y=d.getFullYear();m=d.getMonth()+1}
+  m--;if(m<1){m=12;y--}const fp=((m+2)%12)+1,fy=m>=10?y+1:y;return String(fp).padStart(2,'0')+'-'+fy+' ('+MON[m-1]+' '+y+')'}
+function show(info,name,bytes,x){
+  document.querySelectorAll('tr.pk').forEach(e=>{e.style.display=x?'':'none'});
+  if(x){$('r-nim').textContent=money(x.netMonth);$('r-niy').textContent=money(x.netYtd);$('r-tbn').textContent=String(x.tbAccounts);$('r-tbd').textContent=money(x.tbDebits);$('r-tbc').textContent=money(x.tbCredits);if(Math.round(x.tbDebits*100)!==Math.round(x.tbCredits*100))info=Object.assign({},info,{inBalance:false})}
+  lastBlob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});lastName=name;
+  const i=info;$('r-name').textContent=lastName;$('r-lines').textContent=i.count+' ('+i.accounts+' accounts)';$('r-ta').textContent=money(i.totalAssets);$('r-tl').textContent=money(i.totalLiabEq);
+  const b=$('badge');
+  if(i.inBalance===null){b.textContent='Totals not found';b.className='badge warn';$('r-diff').textContent='not checked'}
+  else{const d=Math.round((i.totalAssets-i.totalLiabEq)*100)/100;$('r-diff').textContent=money(d);b.textContent=i.inBalance?'In balance':'OUT OF BALANCE';b.className='badge '+(i.inBalance?'ok':'bad')}
+  $('result').style.display='block';save();
+}
+function fromPlex(given,viaFile){
+  const h=given||location.hash;if(!h||h.length<4)return;
+  if(!given){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
+  $('err').style.display='none';
+  try{
+    const r=fromPayload(h);const d=new Date();const stamp=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    if(r.period)$('period').value=r.period;
+    const bytes=r.pk?buildPackage(r.pk,{period:r.period,stamp,openNote:r.openNote}):buildXlsx(r.model,{period:r.period,stamp});
+    show(r.model.info,(r.pk?'AML Financial Statements ':'AML Balance Sheet ')+(r.period?r.period.replace(/[\\/:*?"<>|]/g,' ').trim():stamp)+'.xlsx',bytes,r.extra);
+    $('fromplex-msg').textContent=(r.pk?'One workbook: Balance Sheet and Income Statement up front, the account detail and Trial Balance behind them. ':'')+(viaFile?'It was built from your Plex export and is in your Downloads folder.':'It came straight from the Plex screen and is in your Downloads folder. You can close this tab.');
+    if(r.openNote){const b=$('badge');if(b.className.indexOf('bad')<0){b.textContent='Month not closed';b.className='badge warn'}$('opennote').textContent=r.openNote;$('opennote').style.display='block'}else{$('opennote').style.display='none'}
+    $('fromplex').style.display='block';$('manual1').style.display='none';$('manual2').style.display='none';$('pastecard').style.display='none';
+  }catch(e){fail(e&&e.message?e.message:'Something went wrong reading the link from Plex.')}
+}
+async function handle(file){
+  $('err').style.display='none';
+  try{
+    if(!file)return;if(!/\.(xlsx|csv)$/i.test(file.name))throw new Error('Please use the .xlsx or .csv file that Plex exported. This file is "'+file.name+'".');
+    const u8=new Uint8Array(await file.arrayBuffer());
+    const frag=exportToFrag(await readRows(u8,file.name));if(frag){fromPlex(frag,true);$('manual2').style.display='';return}
+    $('opennote').style.display='none';$('fromplex').style.display='none';
+    const stamp=(file.name.match(/\d{4}-\d{2}-\d{2}/)||[''])[0];
+    if(!periodTyped)$('period').value=defPeriod(stamp);const period=$('period').value.trim();
+    const r=await convert(u8,file.name,{period,stamp});
+    show(r.info,'AML Balance Sheet '+(period?period.replace(/[\\/:*?"<>|]/g,' ').trim():(stamp||'formatted'))+'.xlsx',r.bytes);
+  }catch(e){fail(e&&e.message?e.message:'Something went wrong reading that file.')}
+}
+const drop=$('drop'),inp=$('file');
+drop.addEventListener('click',()=>inp.click());drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inp.click()}});
+inp.addEventListener('change',()=>{handle(inp.files[0]);inp.value=''});
+['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>handle(e.dataTransfer.files[0]));
+window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>e.preventDefault());
+$('again').addEventListener('click',save);$('reset').addEventListener('click',()=>{$('result').style.display='none';lastBlob=null;$('fromplex').style.display='none';$('manual1').style.display='';$('manual2').style.display='';$('pastecard').style.display='';$('pastebox').value='';$('opennote').style.display='none';periodTyped=false;$('period').value=defPeriod('')});
+$('period').addEventListener('input',()=>{periodTyped=true});$('period').value=defPeriod('');
+window.addEventListener('hashchange',()=>fromPlex());
+function takeLink(s){s=String(s||'').trim();const i=s.indexOf('#');const f=i>=0?s.slice(i):(/^v[12]\|/.test(s)?'#'+s:'');if(!f){fail('That does not look like the link from the Plex button. Right-click the button in Plex, choose Copy link address, and paste again.');return}fromPlex(f)}
+$('pastebox').addEventListener('paste',e=>{const s=(e.clipboardData||window.clipboardData).getData('text');e.preventDefault();$('pastebox').value='Link received';takeLink(s)});
+$('pastebox').addEventListener('change',()=>{const s=$('pastebox').value;if(s&&s!=='Link received')takeLink(s)});
+fromPlex();
+</script></body></html>
