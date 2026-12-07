@@ -229,8 +229,8 @@ function buildPackage(pk,opts){return buildClean(pk,opts)}
 function cleanName(d){return String(d||'').replace(/\s*-\s*GENERAL\s*-\s*(GENERAL|LIVONIA)\s*$/i,'').trim()}
 function cleanLines(src,valsOf){
   const L=src.map(l=>({acct:l.acct||'',d:cleanName(l.desc),lvl:l.ind||0,v:valsOf(l).map(x=>x===undefined?null:x)}));
-  const names=new Set(L.filter(x=>!x.acct).map(x=>x.d.toLowerCase()));
-  for(const x of L)if(!x.acct&&names.has('total '+x.d.toLowerCase()))x.v=x.v.map(()=>null);
+  const tot=new Map(L.filter(x=>!x.acct).map(x=>[x.d.toLowerCase(),x.v]));
+  for(const x of L){if(x.acct)continue;const t=tot.get('total '+x.d.toLowerCase());if(t&&t.every((v,k)=>Math.round((v||0)*100)===Math.round((x.v[k]||0)*100)))x.v=x.v.map(()=>null)}
   return L;
 }
 const czero=x=>x.v.every(v=>v===0||v===null)&&x.v.some(v=>v!==null);
@@ -273,26 +273,65 @@ function buildClean(pk,opts){
     sh.head=sh.row(r=>cols.map((h,i)=>S(COL(i),r,h.t,xf(4,2,0,0,h.right?'right':'left',1))).join(''),' ht="22" customHeight="1"');
     sheets.push(sh);return sh;
   }
-  function statement(name,title,L,heads,detail){
+  const first0=3+(openNote?1:0)+1+1+1;
+  const spacer=(x,prev)=>!x.acct&&x.lvl===0&&prev&&(prev.lvl>0||prev.acct||x.v.every(v=>v===null)||(!prev.acct&&CGRAND.test(prev.d)));
+  function rowsFor(L){const m=new Map();let r=first0,prev=null;for(const x of L){if(spacer(x,prev))r++;m.set(x,r);r++;prev=x}return m}
+  function statement(name,title,L,heads,detail,fx){
     const c0=detail?1:0;
     const sh=open(name,title,(detail?[{t:'Account'}]:[]).concat([{t:'Description'}],heads.map(t=>({t,right:1}))),detail?[17,58,19]:[58,19],detail?'Accounts with no balance are left off':'');
     const nf=detail?1:2;sh.pos={};let prev=null;
     for(const x of L){
       const head=!x.acct,key=head&&CKEY.test(x.d),grand=head&&CGRAND.test(x.d);
-      if(head&&x.lvl===0&&prev&&(prev.lvl>0||prev.acct||x.v.every(v=>v===null)||(!prev.acct&&CGRAND.test(prev.d))))sh.row();
+      if(spacer(x,prev))sh.row();
       const bold=head&&(x.lvl===0||key||detail)?1:0,bd=key?(grand?3:2):1;
-      const r=sh.row(r=>(detail?(x.acct?S('A',r,x.acct,xf(6,0,1,0,'left',0)):E('A',r,xf(0,0,key?0:1,0,'',0))):'')+S(COL(c0),r,x.d,xf(bold,0,key?0:1,0,'left',x.lvl+(detail&&!head?1:0)+1))+x.v.map((v,j)=>v===null?E(COL(c0+1+j),r,xf(bold,0,bd,nf,'right',0)):N(COL(c0+1+j),r,v,xf(bold,0,bd,nf,'right',0))).join(''));
+      const r=sh.row(r=>(detail?(x.acct?S('A',r,x.acct,xf(6,0,1,0,'left',0)):E('A',r,xf(0,0,key?0:1,0,'',0))):'')+S(COL(c0),r,x.d,xf(bold,0,key?0:1,0,'left',x.lvl+(detail&&!head?1:0)+1))+x.v.map((v,j)=>{const c=COL(c0+1+j),st=xf(bold,0,bd,nf,'right',0);if(v===null)return E(c,r,st);const f=fx?fx(x,j):null;return f?'<c r="'+c+r+'" s="'+st+'"><f>'+xmlEsc(f)+'</f><v>'+v+'</v></c>':N(c,r,v,st)}).join(''));
       if(head)sh.pos[x.d.toLowerCase()]=r;prev=x;
     }
     return sh;
   }
+  // work out which lines can be live formulas; anything that does not reproduce the Plex number to the cent stays a number
+  function derive(L,rows){
+    const K=L[0]?L[0].v.length:0,c2=v=>Math.round((v||0)*100),F=new Map(),grp=new Map();
+    const hasV=x=>x.v.some(v=>v!==null),isH=x=>!x.acct&&!CKEY.test(x.d),isT=x=>!x.acct&&CKEY.test(x.d);
+    const okAll=(x,sum)=>hasV(x)&&x.v.every((v,k)=>v!==null&&c2(v)===sum[k]);
+    const add=(sum,x,sg)=>x.v.forEach((v,k)=>{sum[k]+=sg*c2(v)});
+    const runSum=(a,b)=>{const s=new Array(K).fill(0);for(let j=a;j<=b;j++)add(s,L[j],1);return s};
+    L.forEach((x,i)=>{if(!isH(x))return;let j=i+1;while(j<L.length&&L[j].acct)j++;if(j===i+1)return;
+      if(!hasV(x)){grp.set(x,[i+1,j-1]);return}
+      if(okAll(x,runSum(i+1,j-1)))F.set(x,{ranges:[[i+1,j-1]]})});
+    L.forEach((x,i)=>{if(!isH(x)||!hasV(x)||F.has(x))return;
+      let sum=new Array(K).fill(0),terms=[];
+      for(let j=i+1;j<L.length&&!isT(L[j]);j++){const y=L[j];if(y.acct||!hasV(y))continue;add(sum,y,1);terms.push({x:y,sg:1});if(okAll(x,sum)){F.set(x,{terms});return}}
+      sum=new Array(K).fill(0);terms=[];
+      for(let j=i-1;j>=0&&!isT(L[j]);j--){const y=L[j];if(y.acct||!hasV(y)||y.lvl!==0)continue;add(sum,y,1);terms.unshift({x:y,sg:1});if(okAll(x,sum)){F.set(x,{terms});return}}});
+    L.forEach((x,i)=>{if(!isT(x)||!hasV(x))return;
+      let sum=new Array(K).fill(0),leaves=[];
+      for(let j=i-1;j>=0;j--){const y=L[j];const leaf=y.acct||(isH(y)&&hasV(y)&&!F.has(y));if(leaf){add(sum,y,1);leaves.unshift(j)}
+        if((!y.acct||j===0)&&leaves.length&&okAll(x,sum)){const rg=[];for(const q of leaves){const last=rg[rg.length-1];if(last&&rows.get(L[q])===rows.get(L[last[1]])+1)last[1]=q;else rg.push([q,q])}F.set(x,{ranges:rg});return}}
+      let p=-1;for(let j=i-1;j>=0;j--)if(isT(L[j])){p=j;break}
+      const items=[];if(p>=0&&hasV(L[p]))items.push({x:L[p]});
+      for(let j=p+1;j<i;j++){const y=L[j];if(y.acct||y.lvl!==0||!isH(y))continue;if(hasV(y))items.push({x:y});else if(grp.has(y))items.push({range:grp.get(y)})}
+      if(!items.length||items.length>8)return;
+      const vals=items.map(it=>it.x?it.x.v.map(c2):runSum(it.range[0],it.range[1]));
+      for(let m=0;m<(1<<items.length);m++){const s=new Array(K).fill(0);items.forEach((it,q)=>{const sg=(m>>q)&1?-1:1;vals[q].forEach((v,k)=>{s[k]+=sg*v})});
+        if(okAll(x,s)){F.set(x,{terms:items.map((it,q)=>Object.assign({sg:(m>>q)&1?-1:1},it))});return}}});
+    return F;
+  }
+  function fxDetail(L,rows,F){return (x,k)=>{const f=F.get(x);if(!f)return null;const c=COL(2+k),R=j=>rows.get(L[j]);
+    if(f.ranges)return 'SUM('+f.ranges.map(g=>g[0]===g[1]?c+R(g[0]):c+R(g[0])+':'+c+R(g[1])).join(',')+')';
+    return f.terms.map((t,q)=>(t.sg<0?'-':(q?'+':''))+(t.x?c+rows.get(t.x):'SUM('+c+R(t.range[0])+':'+c+R(t.range[1])+')')).join('')}}
+  const fxLink=(tab,rows)=>(x,k)=>rows.has(x)?"'"+tab+"'!"+COL(2+k)+rows.get(x):null;
   const bsL=cleanLines(pk.bs.lines,l=>[l.z?0:l.amt]);
-  const bs=statement('Balance Sheet','AML Balance Sheet',cleanPick(bsL,false),['Balance'],false);
+  const bsD=cleanPick(bsL,true),bsR=rowsFor(bsD),bsF=derive(bsD,bsR);
+  const bs=statement('Balance Sheet','AML Balance Sheet',cleanPick(bsL,false),['Balance'],false,fxLink('Balance Sheet Detail',bsR));
   let is=null,tbTot=0;
   const hasIS=pk.is&&pk.is.lines.length,hasTB=pk.tb&&pk.tb.lines.length;
-  let isL=null;if(hasIS){isL=cleanLines(pk.is.lines,l=>[l.m,l.y]);is=statement('Income Statement','AML Income Statement',cleanPick(isL,false),['This Month','Year To Date'],false)}
-  statement('Balance Sheet Detail','AML Balance Sheet, by account',cleanPick(bsL,true),['Balance'],true);
-  if(hasIS)statement('Income Statement Detail','AML Income Statement, by account',cleanPick(isL,true),['This Month','Year To Date'],true);
+  let isL=null,isD=null,isR=null,isF=new Map();
+  if(hasIS){isL=cleanLines(pk.is.lines,l=>[l.m,l.y]);isD=cleanPick(isL,true);isR=rowsFor(isD);isF=derive(isD,isR);is=statement('Income Statement','AML Income Statement',cleanPick(isL,false),['This Month','Year To Date'],false,fxLink('Income Statement Detail',isR))}
+  statement('Balance Sheet Detail','AML Balance Sheet, by account',bsD,['Balance'],true,fxDetail(bsD,bsR,bsF));
+  if(hasIS)statement('Income Statement Detail','AML Income Statement, by account',isD,['This Month','Year To Date'],true,fxDetail(isD,isR,isF));
+  const kept=[];for(const [L,F,nm] of [[bsD,bsF,'Balance Sheet'],[isD||[],isF,'Income Statement']])for(const x of L)if(!x.acct&&x.v.some(v=>v!==null)&&!F.has(x))kept.push(nm+': '+x.d);
+  const plex={ta:(bsD.find(x=>/^total assets$/i.test(x.d))||{v:[null]}).v[0],ni:isD?(isD.filter(x=>/^net income/i.test(x.d)).pop()||{v:[null,null]}).v:null};
   if(hasTB){
     const sh=open('Trial Balance','AML Trial Balance',[{t:'Account'},{t:'Description'},{t:'Beginning',right:1},{t:'Debit',right:1},{t:'Credit',right:1},{t:'Ending',right:1}],[17,52,17],'Accounts with no balance or activity are left off');
     const first=sh.rn+1;
@@ -308,7 +347,11 @@ function buildClean(pk,opts){
     if(ta&&tlk)add('Total Assets less Total Liabilities and Owners Equity','ROUND('+q('Balance Sheet')+'B'+ta+'-'+q('Balance Sheet')+'B'+P[tlk]+',2)');
     if(is&&ytd&&is.pos['net income (loss)'])add('Year To Date net income less YTD Income/Loss on the Balance Sheet','ROUND('+q('Income Statement')+'C'+is.pos['net income (loss)']+'-'+q('Balance Sheet')+'B'+ytd+',2)');
     if(tbTot)add('Trial Balance debits less credits','ROUND('+q('Trial Balance')+'D'+tbTot+'-'+q('Trial Balance')+'E'+tbTot+',2)');
-    sh.row();sh.row(r=>S('A',r,'These come straight from the Plex numbers. Nothing is adjusted.',xf(5,0,0,0,'',0)));
+    if(ta&&plex.ta!==null)add('Total Assets by formula less the number Plex reported','ROUND('+q('Balance Sheet')+'B'+ta+'-('+plex.ta+'),2)');
+    if(is&&plex.ni&&is.pos['net income (loss)']){add('Net income for the month by formula less the number Plex reported','ROUND('+q('Income Statement')+'B'+is.pos['net income (loss)']+'-('+plex.ni[0]+'),2)');add('Net income year to date by formula less the number Plex reported','ROUND('+q('Income Statement')+'C'+is.pos['net income (loss)']+'-('+plex.ni[1]+'),2)')}
+    sh.row();sh.row(r=>S('A',r,'Section lines and totals are live formulas: change an account on a Detail tab and everything above it recalculates.',xf(5,0,0,0,'',0)));
+    sh.row(r=>S('A',r,kept.length?('Kept as the Plex number because no formula reproduced it to the cent: '+kept.join('; ')):'Every section line and total is a formula.',xf(5,0,0,0,'',0)));
+    if(typeof process!=='undefined')console.log('KEPT',kept);
   }
   const sheetXml=sheets.map((sh,si)=>{const w=sh.widths,n=sh.ncol;let cols='';for(let i=0;i<n;i++)cols+='<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+(w[Math.min(i,w.length-1)])+'" customWidth="1"/>';
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:'+COL(n-1)+sh.rn+'"/><sheetViews><sheetView showGridLines="0"'+(si===0?' tabSelected="1"':'')+' workbookViewId="0"><pane ySplit="'+sh.head+'" topLeftCell="A'+(sh.head+1)+'" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A'+(sh.head+1)+'" sqref="A'+(sh.head+1)+'"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>'+cols+'</cols><sheetData>'+sh.R.join('')+'</sheetData><printOptions horizontalCentered="1"/><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="'+(sh.land?'landscape':'portrait')+'" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8'+xmlEsc(sh.name)+(period?' '+xmlEsc(period):'')+'&amp;R&amp;8Page &amp;P of &amp;N</oddFooter></headerFooter></worksheet>'});
